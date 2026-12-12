@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ArchTeck.AppKit</RootNamespace>
+    <Description>Shared building blocks for ArchTeck's desktop apps: GitHub release updates and the updater.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArchTeck.AppKit.Tests" />
+  </ItemGroup>
+</Project>

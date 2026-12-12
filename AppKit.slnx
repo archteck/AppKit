@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ArchTeck.AppKit/ArchTeck.AppKit.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ArchTeck.AppKit.Tests/ArchTeck.AppKit.Tests.csproj" />
+  </Folder>
+</Solution>
