@@ -68,6 +68,8 @@ public class ReleaseAssetSelectorTests
 
 public class ReleaseParsingTests
 {
+    internal static readonly UpdateOptions Options = new("archteck", "CollectorUI", "App", "AppUpdater", "App");
+
     [Fact(DisplayName = "GitHub release JSON becomes a ReleaseInfo")]
     public void ParseRelease_ReadsTagNameAndAsset()
     {
@@ -77,30 +79,31 @@ public class ReleaseParsingTests
               "tag_name": "v3.12.0",
               "name": "CollectorUI 3.12.0",
               "assets": [
-                { "name": "CollectorUI-win-x64.zip", "browser_download_url": "https://example.com/w.zip" },
-                { "name": "CollectorUI-linux-x64.zip", "browser_download_url": "https://example.com/l.zip" }
+                { "name": "CollectorUI-win-x64.zip", "browser_download_url": "https://github.com/archteck/CollectorUI/releases/download/v3.12.0/CollectorUI-win-x64.zip" },
+                { "name": "CollectorUI-linux-x64.zip", "browser_download_url": "https://github.com/archteck/CollectorUI/releases/download/v3.12.0/CollectorUI-linux-x64.zip", "digest": "sha256:7EB4684B9C55EEF1C9BB8D61BB81D100A942E9EA74A741139377279E34D8DA50" }
               ]
             }
             """);
 
-        var release = GitHubReleaseUpdater.ParseRelease(json.RootElement, OSPlatform.Linux);
+        var release = GitHubReleaseUpdater.ParseRelease(json.RootElement, OSPlatform.Linux, Options);
 
         Assert.NotNull(release);
         Assert.Equal(new Version(3, 12, 0), release.Version);
         Assert.Equal("CollectorUI 3.12.0", release.Name);
         Assert.Equal("CollectorUI-linux-x64.zip", release.AssetName);
-        Assert.Equal("https://example.com/l.zip", release.AssetDownloadUrl);
+        Assert.Equal("https://github.com/archteck/CollectorUI/releases/download/v3.12.0/CollectorUI-linux-x64.zip", release.AssetDownloadUrl);
+        Assert.Equal("7eb4684b9c55eef1c9bb8d61bb81d100a942e9ea74a741139377279e34d8da50", release.AssetSha256);
     }
 
     [Fact(DisplayName = "A release without a name uses its tag; without assets there is nothing to install")]
     public void ParseRelease_HandlesMissingFields()
     {
         using var named = JsonDocument.Parse(
-            """{ "tag_name": "v1.0.0", "name": null, "assets": [ { "name": "a.zip", "browser_download_url": "u" } ] }""");
-        Assert.Equal("v1.0.0", GitHubReleaseUpdater.ParseRelease(named.RootElement, OSPlatform.Linux)?.Name);
+            """{ "tag_name": "v1.0.0", "name": null, "assets": [ { "name": "a.zip", "browser_download_url": "https://github.com/archteck/CollectorUI/releases/download/v1.0.0/a.zip" } ] }""");
+        Assert.Equal("v1.0.0", GitHubReleaseUpdater.ParseRelease(named.RootElement, OSPlatform.Linux, Options)?.Name);
 
         using var empty = JsonDocument.Parse("""{ "tag_name": "v1.0.0", "assets": [] }""");
-        Assert.Null(GitHubReleaseUpdater.ParseRelease(empty.RootElement, OSPlatform.Linux));
+        Assert.Null(GitHubReleaseUpdater.ParseRelease(empty.RootElement, OSPlatform.Linux, Options));
     }
 
     [Fact(DisplayName = "Starting the updater fails cleanly when the package has none")]

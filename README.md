@@ -11,6 +11,17 @@ It is consumed as a **git submodule**: no NuGet feed, no package publishing, no 
 | `ArchTeck.AppKit.Updates` | `GitHubReleaseUpdater`: reads the latest GitHub release (anonymous API call), picks the `.zip` for this OS, downloads it with progress, extracts it next to the app and starts the updater. `AppVersion` reads and compares versions (`v3.12.0`, `3.12.0-beta+sha`, …). |
 | `ArchTeck.AppKit.Updater` | `UpdaterRunner`: the whole body of an app's updater executable. It waits for the app to exit, copies the new files over it, removes the update folder and starts the app again. |
 
+## Safety of updates
+
+No keys or tokens are involved; trust comes from the app's own GitHub releases over HTTPS.
+
+- Only assets under `https://github.com/{owner}/{repo}/releases/download/` are accepted, both when reading the release and when downloading.
+- Every download is checked against the SHA-256 that GitHub publishes for the asset (`digest` in the releases API). A missing or different checksum deletes the file and stops the update. The file is written as `.part` and only renamed once verified.
+- The version label can't create a path outside the app folder, extraction starts from an empty folder, and zip entries that point outside it ("zip slip") are refused.
+- The updater is started without a shell, with its arguments passed one by one.
+
+What this doesn't cover: someone who controls the GitHub account or the release workflow can publish a bad release with a matching checksum. Signing releases would cover that, but it needs a key to manage.
+
 ## Using it in an app
 
 ```bash
