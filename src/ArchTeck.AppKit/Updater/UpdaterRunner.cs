@@ -29,9 +29,15 @@ public static class UpdaterRunner
             return UsageError;
         }
 
-        var source = args[0];
-        var target = args[1];
+        var source = Path.GetFullPath(args[0]);
+        var target = Path.GetFullPath(args[1]);
         var mainExe = args[2];
+        if (string.Equals(source.TrimEnd(Path.DirectorySeparatorChar), target.TrimEnd(Path.DirectorySeparatorChar),
+                StringComparison.Ordinal))
+        {
+            error.WriteLine("The update folder and the app folder must be different.");
+            return UsageError;
+        }
 
         try
         {
@@ -43,7 +49,7 @@ public static class UpdaterRunner
             CopyDirectory(source, target);
             TryDeleteDirectory(source);
 
-            launch ??= path => Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+            launch ??= path => Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = false });
             using var started = launch(mainExe);
             return 0;
         }
