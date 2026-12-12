@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>ArchTeck.AppKit</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
     <Description>Shared building blocks for ArchTeck's desktop apps: GitHub release updates and the updater.</Description>
   </PropertyGroup>
   <ItemGroup>
