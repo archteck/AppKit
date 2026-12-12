@@ -254,7 +254,10 @@ public sealed class GitHubReleaseUpdater
         File.Move(updaterSource, updaterTarget, overwrite: true);
 
         // Arguments go one by one (no shell, no quoting), so paths with spaces or quotes stay intact.
-        var start = new ProcessStartInfo { FileName = updaterTarget, WorkingDirectory = appDir, UseShellExecute = false };
+        var start = new ProcessStartInfo
+        {
+            FileName = updaterTarget, WorkingDirectory = appDir, UseShellExecute = false, CreateNoWindow = true
+        };
         start.ArgumentList.Add(extractedDir);
         start.ArgumentList.Add(appDir);
         start.ArgumentList.Add(currentExe);

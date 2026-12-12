@@ -39,6 +39,8 @@ public static class UpdaterRunner
             return UsageError;
         }
 
+        launch ??= path => Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = false });
+        var code = 0;
         try
         {
             if (args.Length >= 4 && int.TryParse(args[3], out var parentPid) && parentPid > 0)
@@ -46,23 +48,38 @@ public static class UpdaterRunner
                 WaitForExit(parentPid, TimeSpan.FromSeconds(30));
             }
 
+            // All or nothing: a failed copy puts the old files back, so the app is never left half updated.
             CopyDirectory(source, target);
             TryDeleteDirectory(source);
-
-            launch ??= path => Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = false });
-            using var started = launch(mainExe);
-            return 0;
         }
 #pragma warning disable CA1031 // The updater reports any failure and exits; there is no caller to rethrow to.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            error.WriteLine(ex);
-            return Failed;
+            Report(error, updaterName, ex);
+            code = Failed;
         }
+
+        // Start the app again either way: updated, or as it was before.
+        try
+        {
+            using var started = launch(mainExe);
+        }
+#pragma warning disable CA1031
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            Report(error, updaterName, ex);
+            code = Failed;
+        }
+
+        return code;
     }
 
-    /// <summary>Copies every file under <paramref name="sourceDir"/> to <paramref name="destDir"/>, overwriting.</summary>
+    /// <summary>
+    /// Copies every file under <paramref name="sourceDir"/> to <paramref name="destDir"/>, overwriting. If any file
+    /// can't be written, the files already replaced are restored and the new ones removed before rethrowing.
+    /// </summary>
     public static void CopyDirectory(string sourceDir, string destDir)
     {
         if (!Directory.Exists(sourceDir))
@@ -71,20 +88,96 @@ public static class UpdaterRunner
         }
 
         Directory.CreateDirectory(destDir);
-        foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+        var backupDir = Path.Combine(Path.GetTempPath(), "appkit-update-backup-" + Guid.NewGuid().ToString("N"));
+        var replaced = new List<(string Dest, string Backup)>();
+        var added = new List<string>();
+        try
         {
-            var dest = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(sourceDir, file);
+                var dest = Path.Combine(destDir, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                if (File.Exists(dest))
+                {
+                    var backup = Path.Combine(backupDir, relative);
+                    Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                    File.Copy(dest, backup, overwrite: true);
+                    replaced.Add((dest, backup));
+                }
+                else
+                {
+                    added.Add(dest);
+                }
+
+                CopyWithRetry(file, dest);
+            }
+        }
+        catch
+        {
+            foreach (var (dest, backup) in replaced)
+            {
+                TryRun(() => CopyWithRetry(backup, dest));
+            }
+
+            foreach (var dest in added)
+            {
+                TryRun(() => File.Delete(dest));
+            }
+
+            throw;
+        }
+        finally
+        {
+            TryDeleteDirectory(backupDir);
+        }
+    }
+
+    internal static int CopyAttempts { get; set; } = 10;
+
+    private static void CopyWithRetry(string from, string to)
+    {
+        // The app may hold files for a moment after it exits (antivirus scans do the same on Windows).
+        var attempts = CopyAttempts;
+        for (var i = 1; ; i++)
+        {
             try
             {
-                File.Copy(file, dest, overwrite: true);
+                File.Copy(from, to, overwrite: true);
+                return;
             }
-            catch (IOException)
+            catch (IOException) when (i < attempts)
             {
-                // The app may still hold a file for a moment after exiting.
-                Thread.Sleep(200);
-                File.Copy(file, dest, overwrite: true);
+                Thread.Sleep(300);
             }
+            catch (UnauthorizedAccessException) when (i < attempts)
+            {
+                Thread.Sleep(300);
+            }
+        }
+    }
+
+    private static void Report(TextWriter error, string updaterName, Exception ex)
+    {
+        error.WriteLine(ex);
+        // The updater has no window: keep the reason where the user (or a bug report) can find it.
+        TryRun(() => File.AppendAllText(Path.Combine(Path.GetTempPath(), updaterName + ".log"),
+            $"{DateTime.Now:O} {ex}{Environment.NewLine}"));
+    }
+
+    private static void TryRun(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (IOException)
+        {
+            // Best effort.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Best effort.
         }
     }
 

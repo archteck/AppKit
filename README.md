@@ -9,6 +9,7 @@ It is consumed as a **git submodule**: no NuGet feed, no package publishing, no 
 | Namespace | What it does |
 |---|---|
 | `ArchTeck.AppKit.Updates` | `GitHubReleaseUpdater`: reads the latest GitHub release (anonymous API call), picks the `.zip` for this OS, downloads it with progress, extracts it next to the app and starts the updater. `AppVersion` reads and compares versions (`v3.12.0`, `3.12.0-beta+sha`, …). |
+| `ArchTeck.AppKit.Tools` | `DotnetTools`: finds `dotnet` and .NET global tools (kiota, reportgenerator, …) when the app's PATH doesn't have them, which happens when an app is opened from Finder/Start menu or a tool was installed in the same session. `DotnetTools.Prepare(startInfo)` before `Process.Start`. |
 | `ArchTeck.AppKit.Updater` | `UpdaterRunner`: the whole body of an app's updater executable. It waits for the app to exit, copies the new files over it, removes the update folder and starts the app again. |
 
 ## Safety of updates
@@ -19,6 +20,7 @@ No keys or tokens are involved; trust comes from the app's own GitHub releases o
 - Every download is checked against the SHA-256 that GitHub publishes for the asset (`digest` in the releases API). A missing or different checksum deletes the file and stops the update. The file is written as `.part` and only renamed once verified.
 - The version label can't create a path outside the app folder, extraction starts from an empty folder, and zip entries that point outside it ("zip slip") are refused.
 - The updater is started without a shell, with its arguments passed one by one.
+- The updater replaces files all or nothing: if one can't be written, the old files are put back. It retries locked files, always restarts the app, and logs failures to `<temp>/<UpdaterName>.log`.
 
 What this doesn't cover: someone who controls the GitHub account or the release workflow can publish a bad release with a matching checksum. Signing releases would cover that, but it needs a key to manage.
 
