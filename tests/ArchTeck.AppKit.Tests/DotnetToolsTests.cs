@@ -81,4 +81,20 @@ public class DotnetToolsTests
         Assert.Contains(s_tools, path);
         Assert.Equal("/usr/share/dotnet", start.Environment["DOTNET_ROOT"]);
     }
+
+    [Fact(DisplayName = "DOTNET_ROOT is where the real dotnet is when /usr/bin/dotnet is a symlink")]
+    public void Prepare_FollowsDotnetSymlink()
+    {
+        var env = new DotnetTools.EnvironmentLookup(
+            name => name == "PATH" ? "/usr/bin" : null,
+            file => file == "/usr/bin/dotnet",
+            OSPlatform.Linux,
+            path => path == "/usr/bin/dotnet" ? "/usr/lib/dotnet/dotnet" : path);
+        var start = new ProcessStartInfo("dotnet");
+
+        DotnetTools.Prepare(start, env);
+
+        Assert.Equal("/usr/bin/dotnet", start.FileName);
+        Assert.Equal("/usr/lib/dotnet", start.Environment["DOTNET_ROOT"]);
+    }
 }
