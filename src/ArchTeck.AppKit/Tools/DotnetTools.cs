@@ -31,7 +31,9 @@ public static class DotnetTools
         start.FileName = IsDotnet(start.FileName) ? ResolveDotnet(env) : ResolveGlobalTool(start.FileName, env);
 
         var dotnet = ResolveDotnet(env);
-        var dotnetDir = Path.IsPathRooted(dotnet) ? Path.GetDirectoryName(dotnet) : null;
+        // Linux packages put a symlink in /usr/bin (-> /usr/lib/dotnet/dotnet or /usr/share/dotnet/dotnet): the runtime
+        // lives next to the real file, so DOTNET_ROOT must point there, or global tools fail with "You must install .NET".
+        var dotnetDir = Path.IsPathRooted(dotnet) ? Path.GetDirectoryName(env.RealPath(dotnet)) : null;
         var extra = new List<string>();
         if (dotnetDir is not null)
         {
@@ -161,11 +163,30 @@ public static class DotnetTools
         var os = OperatingSystem.IsWindows() ? OSPlatform.Windows
             : OperatingSystem.IsMacOS() ? OSPlatform.OSX
             : OSPlatform.Linux;
-        return new EnvironmentLookup(Environment.GetEnvironmentVariable, File.Exists, os);
+        return new EnvironmentLookup(Environment.GetEnvironmentVariable, File.Exists, os, FollowLinks);
     }
 
-    internal sealed record EnvironmentLookup(Func<string, string?> Get, Func<string, bool> FileExists, OSPlatform Os)
+    private static string FollowLinks(string path)
     {
+        try
+        {
+            return File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return path;
+        }
+    }
+
+    internal sealed record EnvironmentLookup(
+        Func<string, string?> Get,
+        Func<string, bool> FileExists,
+        OSPlatform Os,
+        Func<string, string>? ResolveLink = null)
+    {
+        /// <summary>The file a symlink points to (following every link), or the path itself.</summary>
+        public string RealPath(string path) => ResolveLink?.Invoke(path) ?? path;
+
         public StringComparer PathComparer => Os == OSPlatform.Windows
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
